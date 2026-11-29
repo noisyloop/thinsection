@@ -1,22 +1,54 @@
 #![forbid(unsafe_code)]
-use std::io::Read;
+use std::{io::{Read, Write}, ffi::OsString};
 use thinsection::analyze;
-fn run() -> Result<(),Box<dyn std::error::Error>> {
+mod terminal;
+
+const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE [--format text|json] [--fail-on low|medium|high]\n       thinsection --version";
+
+fn rank(s: &str) -> Option<u8> {
+    match s { "info" => Some(0), "low" => Some(1), "medium" => Some(2), "high" => Some(3), _ => None }
+}
+fn run() -> Result<u8,Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
-    let path = args.next().ok_or("usage: thinsection FILE")?;
-    if args.next().is_some() { return Err("usage: thinsection FILE".into()); }
+    let first = args.next().ok_or(HELP)?;
+    if first == "--help" || first == "-h" { println!("{HELP}"); return Ok(0); }
+    if first == "--version" { println!("thinsection {}",env!("CARGO_PKG_VERSION")); return Ok(0); }
+    let scan = first == "scan";
+    let path: OsString = if scan { args.next().ok_or(HELP)? } else { first };
+    let mut format = if scan {"text".to_owned()} else {"json".to_owned()};
+    let mut threshold = None;
+    while let Some(arg) = args.next() {
+        if !scan { return Err(HELP.into()); }
+        match arg.to_str() {
+            Some("--format") => {
+                format = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
+                if format != "text" && format != "json" { return Err("invalid output format".into()); }
+            }
+            Some("--fail-on") => {
+                let value = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
+                threshold = Some(rank(&value).filter(|v| *v > 0).ok_or("invalid severity")?);
+            }
+            _ => return Err(HELP.into()),
+        }
+    }
+    if !std::fs::metadata(&path)?.is_file() { return Err("regular file required".into()); }
     let file = std::fs::File::open(path)?;
     if !file.metadata()?.is_file() { return Err("regular file required".into()); }
     const LIMIT: u64 = 256 * 1024 * 1024;
     let mut data = Vec::new();
     file.take(LIMIT + 1).read_to_end(&mut data)?;
     if data.len() as u64 > LIMIT { return Err("file exceeds 256 MiB limit".into()); }
-    println!("{}",serde_json::to_string_pretty(&analyze(&data)?)?);
-    Ok(())
+    let report = analyze(&data)?;
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    if format == "json" { serde_json::to_writer_pretty(&mut out,&report)?; writeln!(out)?; }
+    else { terminal::render(&mut out,&report)?; }
+    let exceeded = threshold.is_some_and(|t| report["findings"].as_array().is_some_and(|a| a.iter().any(|f| f["severity"].as_str().and_then(rank).is_some_and(|v| v >= t))));
+    Ok(if exceeded {2} else {0})
 }
 fn main() -> std::process::ExitCode {
     match run() {
-        Ok(()) => std::process::ExitCode::SUCCESS,
+        Ok(code) => std::process::ExitCode::from(code),
         Err(e) => { eprintln!("thinsection: {e}"); std::process::ExitCode::FAILURE }
     }
 }
