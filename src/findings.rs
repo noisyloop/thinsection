@@ -15,6 +15,7 @@ fn visit(report: &Value, base: u64, out: &mut Vec<Value>) {
             let (id,message) = match item["code"].as_str() {
                 Some("load_file_exceeds_memory") => ("TS007","ELF load segment file size exceeds memory size"),
                 Some("section_raw_data_at_zero") => ("TS008","PE section declares raw data at file offset zero"),
+                Some("invalid_load_alignment") => ("TS009","ELF load segment alignment is inconsistent"),
                 _ => continue,
             };
             out.push(json!({"id":id,"severity":"medium","confidence":"high","message":message,"evidence":item}));
