@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Contextual import categories, debug and possible packer region indicators.
+- PE certificate directory and Mach-O signature range metadata without cryptographic verification.
+
 - Bounded parallel directory scanning and streaming multi-run SARIF output.
 
 - Bounded embedded executable header candidate detection.
