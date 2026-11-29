@@ -113,3 +113,12 @@ thinsection scan ./samples --recursive --format json > results.jsonl
 ```
 
 Directory scans default to immediate files; `--recursive` descends into subdirectories. Directory entries that are symlinks are skipped. Batch JSON is newline-delimited JSON with one report or error per file and a final summary. Non-executables are reported as errors. Exit 1 takes precedence over severity exit 2. Traversal is limited to 10,000 entries and 64 nested levels; traversal errors stop the scan. Batch SARIF is not supported yet. Do not write output into the scanned directory. Symlink checks are not race-proof; use isolated, stable input directories.
+
+## Analyst commands
+
+```sh
+thinsection compare ./old_binary ./new_binary
+thinsection explain TS002
+```
+
+Comparison emits JSON with before/after hashes, sizes, entropy, format, top-level mitigation and dependency metadata, and changes in finding counts by ID. It does not perform byte-level diffing or match individual finding locations; universal Mach-O slice-level mitigation changes are not compared. The explain command provides offline descriptions for TS001–TS010.
