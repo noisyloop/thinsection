@@ -3,8 +3,9 @@ use std::{io::{Read, Write}, ffi::OsString};
 use thinsection::analyze;
 mod terminal;
 mod sarif;
+mod batch;
 
-const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection --version";
+const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE|DIR [--recursive] [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection --version";
 
 fn rank(s: &str) -> Option<u8> {
     match s { "info" => Some(0), "low" => Some(1), "medium" => Some(2), "high" => Some(3), _ => None }
@@ -18,9 +19,11 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
     let path: OsString = if scan { args.next().ok_or(HELP)? } else { first };
     let mut format = if scan {"text".to_owned()} else {"json".to_owned()};
     let mut threshold = None;
+    let mut recursive = false;
     while let Some(arg) = args.next() {
         if !scan { return Err(HELP.into()); }
         match arg.to_str() {
+            Some("--recursive") => recursive = true,
             Some("--format") => {
                 format = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
                 if format != "text" && format != "json" && format != "sarif" { return Err("invalid output format".into()); }
@@ -32,20 +35,18 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
             _ => return Err(HELP.into()),
         }
     }
-    if !std::fs::metadata(&path)?.is_file() { return Err("regular file required".into()); }
-    let file = std::fs::File::open(path)?;
-    if !file.metadata()?.is_file() { return Err("regular file required".into()); }
-    const LIMIT: u64 = 256 * 1024 * 1024;
-    let mut data = Vec::new();
-    file.take(LIMIT + 1).read_to_end(&mut data)?;
-    if data.len() as u64 > LIMIT { return Err("file exceeds 256 MiB limit".into()); }
-    let report = analyze(&data)?;
+    let path = std::path::Path::new(&path);
+    if scan && std::fs::symlink_metadata(path)?.is_dir() {
+        return batch::scan(path,recursive,&format,threshold,&mut std::io::stdout().lock());
+    }
+    if recursive { return Err("--recursive requires a directory".into()); }
+    let report = read_report(path)?;
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     if format == "json" { serde_json::to_writer_pretty(&mut out,&report)?; writeln!(out)?; }
     else if format == "sarif" { serde_json::to_writer_pretty(&mut out,&sarif::render(&report))?; writeln!(out)?; }
     else { terminal::render(&mut out,&report)?; }
-    let exceeded = threshold.is_some_and(|t| report["findings"].as_array().is_some_and(|a| a.iter().any(|f| f["severity"].as_str().and_then(rank).is_some_and(|v| v >= t))));
+    let exceeded = exceeds(&report,threshold);
     Ok(if exceeded {2} else {0})
 }
 fn main() -> std::process::ExitCode {
@@ -53,4 +54,18 @@ fn main() -> std::process::ExitCode {
         Ok(code) => std::process::ExitCode::from(code),
         Err(e) => { eprintln!("thinsection: {e}"); std::process::ExitCode::FAILURE }
     }
+}
+
+fn read_report(path: &std::path::Path) -> Result<serde_json::Value,Box<dyn std::error::Error>> {
+    if !std::fs::metadata(path)?.is_file() { return Err("regular file required".into()); }
+    let file = std::fs::File::open(path)?;
+    if !file.metadata()?.is_file() { return Err("regular file required".into()); }
+    const LIMIT: u64 = 256 * 1024 * 1024;
+    let mut data = Vec::new();
+    file.take(LIMIT + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > LIMIT { return Err("file exceeds 256 MiB limit".into()); }
+    Ok(analyze(&data)?)
+}
+fn exceeds(report: &serde_json::Value, threshold: Option<u8>) -> bool {
+    threshold.is_some_and(|t| report["findings"].as_array().is_some_and(|a| a.iter().any(|f| f["severity"].as_str().and_then(rank).is_some_and(|v| v >= t))))
 }
