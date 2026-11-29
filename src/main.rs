@@ -21,7 +21,7 @@ fn region(data: &[u8], name: &str, offset: u64, size: u64, writable: bool, execu
     let mut findings = Vec::new();
     if bytes.is_none() { findings.push("file_range_out_of_bounds"); }
     if writable && executable { findings.push("writable_executable"); }
-    let e = bytes.map(entropy);
+    let e = bytes.filter(|b| b.len() <= 16 * 1024 * 1024).map(entropy);
     if size >= 1024 && e.is_some_and(|v| v >= 7.2) { findings.push("high_entropy"); }
     json!({"name":name,"offset":offset,"size":size,"writable":writable,"executable":executable,"entropy":e,"findings":findings})
 }
@@ -32,7 +32,7 @@ fn macho(data: &[u8], m: &goblin::mach::MachO<'_>) -> Value {
 }
 
 fn analyze(data: &[u8]) -> Result<Value,String> {
-    let report = match Object::parse(data).map_err(|e| e.to_string())? {
+    let mut report = match Object::parse(data).map_err(|e| e.to_string())? {
         Object::Elf(e) => {
             let segments: Vec<_> = e.program_headers.iter().filter(|p| p.p_type == 1).map(|p| region(data,"PT_LOAD",p.p_offset,p.p_filesz,p.p_flags & 2 != 0,p.p_flags & 1 != 0)).collect();
             let sections: Vec<_> = e.section_headers.iter().filter(|s| s.sh_type != 8).map(|s| region(data,e.shdr_strtab.get_at(s.sh_name).unwrap_or("<invalid>"),s.sh_offset,s.sh_size,s.sh_flags & 1 != 0,s.sh_flags & 4 != 0)).collect();
@@ -42,15 +42,60 @@ fn analyze(data: &[u8]) -> Result<Value,String> {
             json!({"format":"ELF","architecture":e.header.e_machine,"entry":e.entry,"security":{"et_dyn":e.header.e_type == 3,"non_executable_stack":stack,"relro_segment":relro,"bind_now":now,"stack_chk_fail_symbol":e.dynsyms.iter().any(|s| e.dynstrtab.get_at(s.st_name)==Some("__stack_chk_fail"))},"sections":sections,"segments":segments})
         },
         Object::PE(p) => {
-            let flags = p.header.optional_header.map(|h| h.windows_fields.dll_characteristics);
+            let flags = p.header.optional_header.as_ref().map(|h| h.windows_fields.dll_characteristics);
             let sections: Vec<_> = p.sections.iter().map(|s| region(data,s.name().unwrap_or("<invalid>"),s.pointer_to_raw_data as u64,s.size_of_raw_data as u64,s.characteristics & 0x80000000 != 0,s.characteristics & 0x20000000 != 0)).collect();
             json!({"format":"PE","architecture":p.header.coff_header.machine,"entry_rva":p.entry,"security":{"dynamic_base_flag":flags.map(|f| f & 0x40 != 0),"nx_compat_flag":flags.map(|f| f & 0x100 != 0),"guard_cf_flag":flags.map(|f| f & 0x4000 != 0),"high_entropy_va_flag":flags.map(|f| f & 0x20 != 0)},"sections":sections})
         },
         Object::Mach(Mach::Binary(m)) => macho(data,&m),
-        Object::Mach(Mach::Fat(_)) => return Err("Universal Mach-O not yet supported".into()),
+        Object::Mach(Mach::Fat(f)) => {
+            if f.narches > 128 { return Err("Too many Mach-O architectures".into()); }
+            let mut slices = Vec::new();
+            for (i, item) in f.iter_arches().enumerate() {
+                let a = item.map_err(|e| e.to_string())?;
+                let start = a.offset as usize;
+                let end = start.checked_add(a.size as usize).ok_or("Slice overflow")?;
+                let bytes = data.get(start..end).ok_or("Slice outside file")?;
+                match f.get(i) {
+                    Ok(goblin::mach::SingleArch::MachO(m)) => slices.push(json!({"offset":start,"size":a.size,"analysis":macho(bytes,&m)})),
+                    Ok(_) => slices.push(json!({"offset":start,"size":a.size,"error":"Non-executable archive slice"})),
+                    Err(e) => slices.push(json!({"offset":start,"size":a.size,"error":e.to_string()})),
+                }
+            }
+            json!({"format":"Mach-O universal","slices":slices})
+        },
         _ => return Err("Unsupported executable format".into())
     };
+    annotate(&mut report);
     Ok(json!({"schema_version":1,"sha256":format!("{:x}",Sha256::digest(data)),"file_size":data.len(),"entropy":entropy(data),"analysis":report}))
+}
+
+// Detect overlapping file-backed regions within each region class.
+fn annotate(report: &mut Value) {
+    let mut findings = Vec::new();
+    for key in ["sections", "segments"] {
+        if let Some(regions) = report[key].as_array() {
+            let mut ranges: Vec<_> = regions.iter().filter_map(|r| {
+                let start = r["offset"].as_u64()?;
+                let size = r["size"].as_u64()?;
+                if size == 0 { return None; }
+                Some((start,start.checked_add(size)?,r["name"].as_str().unwrap_or("").to_owned()))
+            }).collect();
+            ranges.sort_unstable();
+            let mut max_end = 0;
+            for (start,end,name) in ranges {
+                if start < max_end {
+                    findings.push(json!({"code":"overlapping_file_regions","region_type":key,"region":name,"offset":start}));
+                }
+                max_end = max_end.max(end);
+            }
+        }
+    }
+    report["structural_findings"] = json!(findings);
+    if let Some(slices) = report["slices"].as_array_mut() {
+        for slice in slices {
+            if let Some(analysis) = slice.get_mut("analysis") { annotate(analysis); }
+        }
+    }
 }
 
 fn run() -> Result<(),Box<dyn std::error::Error>> {
