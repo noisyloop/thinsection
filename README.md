@@ -112,7 +112,7 @@ PE trailing data can include Authenticode certificates and other legitimate cont
 thinsection scan ./samples --recursive --format json > results.jsonl
 ```
 
-Directory scans default to immediate files; `--recursive` descends into subdirectories. Directory entries that are symlinks are skipped. Batch JSON is newline-delimited JSON with one report or error per file and a final summary. Non-executables are reported as errors. Exit 1 takes precedence over severity exit 2. Traversal is limited to 10,000 entries and 64 nested levels; traversal errors stop the scan. Batch SARIF is not supported yet. Do not write output into the scanned directory. Symlink checks are not race-proof; use isolated, stable input directories.
+Directory scans default to immediate files; `--recursive` descends into subdirectories. Directory entries that are symlinks are skipped. Batch JSON is newline-delimited JSON with one report or error per file and a final summary. Non-executables are reported as errors. Exit 1 takes precedence over severity exit 2. Traversal is limited to 10,000 entries and 64 nested levels; traversal errors stop the scan. Batch SARIF emits one run per successfully analyzed file; errors and summary go to stderr. Do not write output into the scanned directory. Symlink checks are not race-proof; use isolated, stable input directories.
 
 ## Analyst commands
 
@@ -133,3 +133,11 @@ thinsection scan ./samples --recursive --min-severity high
 ```
 
 The filter applies to the standardized findings array, not raw structural evidence or embedded candidates. `--fail-on` evaluates the unfiltered findings independently.
+
+## Parallel analysis
+
+```sh
+thinsection scan ./samples --recursive --jobs 4 --format sarif > results.sarif
+```
+
+The default is one worker; `--jobs` accepts 1–4 for directory scans. Paths are collected and sorted before processing bounded groups of workers. Parallel workers can each read up to 256 MiB plus parser/report overhead. Batch SARIF streams runs with input paths in custom properties, not standard artifact locations. Consumer compatibility remains unverified.
