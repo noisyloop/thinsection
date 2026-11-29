@@ -49,6 +49,7 @@ pub fn analyze(data: &[u8]) -> Result<Value,String> {
         _ => return Err("Unsupported executable format".into())
     };
     annotate(&mut report);
+    indicators::annotate(&mut report);
     let findings = findings::collect(&report);
     Ok(json!({"schema_version":2,"embedded":embedded::candidates(data),"findings":findings,"sha256":format!("{:x}",Sha256::digest(data)),"file_size":data.len(),"entropy":entropy(data),"analysis":report}))
 }
@@ -84,6 +85,7 @@ fn annotate(report: &mut Value) {
 
 
 mod embedded;
+mod indicators;
 mod findings;
 mod formats;
 #[cfg(test)]
