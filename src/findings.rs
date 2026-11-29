@@ -21,6 +21,9 @@ fn visit(report: &Value, base: u64, out: &mut Vec<Value>) {
             out.push(json!({"id":id,"severity":"medium","confidence":"high","message":message,"evidence":item}));
         }
     }
+    if report["trailing_data"].is_object() {
+        out.push(json!({"id":"TS010","severity":"info","confidence":"high","message":"Bytes follow PE headers and raw sections; may include certificates or legitimate overlay","evidence":report["trailing_data"]}));
+    }
     for kind in ["sections", "segments"] {
         if let Some(regions) = report[kind].as_array() {
             for r in regions {
