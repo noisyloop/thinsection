@@ -8,7 +8,17 @@ pub fn collect(report: &Value) -> Vec<Value> {
 
 fn visit(report: &Value, base: u64, out: &mut Vec<Value>) {
     if report["entry_executable_file_backed"].as_bool() == Some(false) {
-        out.push(json!({"id":"TS006","severity":"medium","confidence":"high","message":"Entry point is not mapped to an executable file-backed region","evidence":{"format":report["format"],"entry":report["entry"],"entry_rva":report["entry_rva"]}}));
+        out.push(json!({"id":"TS006","severity":"medium","confidence":"high","message":"Entry point is not mapped to an executable file-backed region","evidence":{"slice_offset":base,"format":report["format"],"entry":report["entry"],"entry_rva":report["entry_rva"]}}));
+    }
+    if let Some(items) = report["format_anomalies"].as_array() {
+        for item in items {
+            let (id,message) = match item["code"].as_str() {
+                Some("load_file_exceeds_memory") => ("TS007","ELF load segment file size exceeds memory size"),
+                Some("section_raw_data_at_zero") => ("TS008","PE section declares raw data at file offset zero"),
+                _ => continue,
+            };
+            out.push(json!({"id":id,"severity":"medium","confidence":"high","message":message,"evidence":item}));
+        }
     }
     for kind in ["sections", "segments"] {
         if let Some(regions) = report[kind].as_array() {
