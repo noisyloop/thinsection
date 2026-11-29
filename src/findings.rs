@@ -1,0 +1,48 @@
+use serde_json::{json, Value};
+
+pub fn collect(report: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    visit(report, 0, &mut out);
+    out
+}
+
+fn visit(report: &Value, base: u64, out: &mut Vec<Value>) {
+    for kind in ["sections", "segments"] {
+        if let Some(regions) = report[kind].as_array() {
+            for r in regions {
+                if let Some(codes) = r["findings"].as_array() {
+                    for code in codes.iter().filter_map(Value::as_str) {
+                        let (id, severity, confidence, message) = match code {
+                            "file_range_out_of_bounds" => ("TS001","high","high","Region extends beyond available file bytes"),
+                            "writable_executable" => ("TS002","medium","high","Region declares write and execute permissions"),
+                            "high_entropy" => ("TS003","info","low","Region entropy exceeds heuristic threshold"),
+                            _ => continue,
+                        };
+                        out.push(json!({"id":id,"severity":severity,"confidence":confidence,"message":message,"evidence":{"slice_offset":base,"region_type":kind,"name":r["name"],"offset":r["offset"],"size":r["size"],"entropy":r["entropy"]}}));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(items) = report["structural_findings"].as_array() {
+        for item in items {
+            out.push(json!({"id":"TS004","severity":"low","confidence":"high","message":"Overlapping file regions; may be legitimate","evidence":{"slice_offset":base,"detail":item}}));
+        }
+    }
+    if let Some(slices) = report["slices"].as_array() {
+        for s in slices {
+            let offset = s["offset"].as_u64().unwrap_or(0);
+            if let Some(a) = s.get("analysis") { visit(a,offset,out); }
+            else { out.push(json!({"id":"TS005","severity":"medium","confidence":"high","message":"Architecture slice could not be analyzed","evidence":s})); }
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stable_id() {
+        let r = json!({"sections":[{"name":"test","offset":0,"size":4,"findings":["writable_executable"]}]});
+        assert_eq!(collect(&r)[0]["id"],"TS002");
+    }
+}
