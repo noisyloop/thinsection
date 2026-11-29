@@ -1,6 +1,10 @@
 [package]
 name = "thinsection"
-version = "0.1.0"
+version = "0.2.0-rc.1"
+rust-version = "1.85"
+description = "Offline static executable security triage for ELF, PE and Mach-O"
+repository = "https://github.com/noisyloop/thinsection"
+readme = "README.md"
 edition = "2024"
 
 [dependencies]
