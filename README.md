@@ -105,3 +105,11 @@ SARIF 2.1.0 output includes rule IDs, severity mapping and evidence properties. 
 Run `cargo +nightly fuzz run analyze` after installing cargo-fuzz. The Fuzz workflow runs weekly, on harness changes and on demand with a bounded runtime and input size. The Release builds workflow runs on release metadata or workflow changes and can be dispatched manually to build and test native Linux, Windows and macOS binaries and upload workflow artifacts. It does not publish GitHub releases.
 
 PE trailing data can include Authenticode certificates and other legitimate content. TS010 is informational, not a packing or malware verdict.
+
+## Batch scanning
+
+```sh
+thinsection scan ./samples --recursive --format json > results.jsonl
+```
+
+Directory scans default to immediate files; `--recursive` descends into subdirectories. Directory entries that are symlinks are skipped. Batch JSON is newline-delimited JSON with one report or error per file and a final summary. Non-executables are reported as errors. Exit 1 takes precedence over severity exit 2. Traversal is limited to 10,000 entries and 64 nested levels; traversal errors stop the scan. Batch SARIF is not supported yet. Do not write output into the scanned directory. Symlink checks are not race-proof; use isolated, stable input directories.
