@@ -50,7 +50,7 @@ pub fn analyze(data: &[u8]) -> Result<Value,String> {
     };
     annotate(&mut report);
     let findings = findings::collect(&report);
-    Ok(json!({"schema_version":2,"findings":findings,"sha256":format!("{:x}",Sha256::digest(data)),"file_size":data.len(),"entropy":entropy(data),"analysis":report}))
+    Ok(json!({"schema_version":2,"embedded":embedded::candidates(data),"findings":findings,"sha256":format!("{:x}",Sha256::digest(data)),"file_size":data.len(),"entropy":entropy(data),"analysis":report}))
 }
 
 // Detect overlapping file-backed regions within each region class.
@@ -83,6 +83,7 @@ fn annotate(report: &mut Value) {
 }
 
 
+mod embedded;
 mod findings;
 mod formats;
 #[cfg(test)]
