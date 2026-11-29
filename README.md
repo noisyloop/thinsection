@@ -96,12 +96,12 @@ The CLI limits input to 256 MiB. Universal Mach-O is limited to 128 slices. Regi
 - SARIF consumer compatibility testing and batch scanning
 - Tagged release publication
 
-The project is under active development; check CI before relying on a revision.
+Current development version: 0.2.0-rc.1. This is a release candidate, not a published stable release. Check CI before relying on a revision.
 
 SARIF 2.1.0 output includes rule IDs, severity mapping and evidence properties. Binary findings currently have no source locations; compatibility with specific SARIF consumers has not been verified. Deterministic malformed-input regression tests complement native executable tests but do not replace fuzzing.
 
 ## Fuzzing and build artifacts
 
-Run `cargo +nightly fuzz run analyze` after installing cargo-fuzz. The Fuzz workflow runs weekly and on demand with a bounded runtime and input size. The Release builds workflow can be dispatched manually to build and test native Linux, Windows and macOS binaries and upload workflow artifacts. It does not publish GitHub releases.
+Run `cargo +nightly fuzz run analyze` after installing cargo-fuzz. The Fuzz workflow runs weekly, on harness changes and on demand with a bounded runtime and input size. The Release builds workflow runs on release metadata or workflow changes and can be dispatched manually to build and test native Linux, Windows and macOS binaries and upload workflow artifacts. It does not publish GitHub releases.
 
 PE trailing data can include Authenticode certificates and other legitimate content. TS010 is informational, not a packing or malware verdict.
