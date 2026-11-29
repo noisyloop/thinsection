@@ -7,6 +7,9 @@ pub fn collect(report: &Value) -> Vec<Value> {
 }
 
 fn visit(report: &Value, base: u64, out: &mut Vec<Value>) {
+    if report["entry_executable_file_backed"].as_bool() == Some(false) {
+        out.push(json!({"id":"TS006","severity":"medium","confidence":"high","message":"Entry point is not mapped to an executable file-backed region","evidence":{"format":report["format"],"entry":report["entry"],"entry_rva":report["entry_rva"]}}));
+    }
     for kind in ["sections", "segments"] {
         if let Some(regions) = report[kind].as_array() {
             for r in regions {
