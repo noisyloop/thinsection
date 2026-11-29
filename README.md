@@ -17,3 +17,13 @@ JSON reports include SHA-256, entropy, architecture identifiers, format-specific
 ## Report schema v2
 
 The top-level `findings` array provides stable IDs TS001–TS006, severity, confidence and evidence. Region offsets within universal binaries are slice-relative; `slice_offset` identifies the slice. ELF and PE reports include dependency names and an entry mapping heuristic (null for zero entry). Findings are not malware verdicts. The Rust library exposes `thinsection::analyze(&[u8])` for embedding. Schema v2 adds findings and is not guaranteed compatible with strict v1 consumers.
+
+## CLI
+
+```sh
+thinsection scan ./binary
+thinsection scan ./binary --format json --fail-on high
+thinsection --version
+```
+
+The legacy `thinsection FILE` invocation still emits JSON. The `scan` command defaults to text. Exit status 0 indicates successful analysis, 1 indicates an error, and 2 indicates a finding at or above the requested severity threshold. Mitigation indicators are not included in this threshold unless represented as findings.
