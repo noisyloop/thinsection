@@ -1,0 +1,30 @@
+name: Release builds
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: thinsection-linux-x86_64
+            binary: thinsection
+          - os: windows-latest
+            artifact: thinsection-windows-x86_64
+            binary: thinsection.exe
+          - os: macos-15
+            artifact: thinsection-macos-arm64
+            binary: thinsection
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: target/release/${{ matrix.binary }}
+          if-no-files-found: error
