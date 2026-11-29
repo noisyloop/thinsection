@@ -25,29 +25,11 @@ fn region(data: &[u8], name: &str, offset: u64, size: u64, writable: bool, execu
     json!({"name":name,"offset":offset,"size":size,"writable":writable,"executable":executable,"entropy":e,"findings":findings})
 }
 
-fn macho(data: &[u8], m: &goblin::mach::MachO<'_>) -> Value {
-    let segments: Vec<_> = m.segments.iter().map(|s| region(data, s.name().unwrap_or("<invalid>"), s.fileoff, s.filesize, s.initprot & 2 != 0, s.initprot & 4 != 0)).collect();
-    json!({"format":"Mach-O","architecture":m.header.cputype,"entry":m.entry,"security":{"pie_flag":m.header.flags & 0x200000 != 0,"allow_stack_execution_flag":m.header.flags & 0x20000 != 0,"code_signature_command":m.load_commands.iter().any(|c| c.command.cmd() == 0x1d)},"segments":segments})
-}
-
 pub fn analyze(data: &[u8]) -> Result<Value,String> {
     let mut report = match Object::parse(data).map_err(|e| e.to_string())? {
-        Object::Elf(e) => {
-            let segments: Vec<_> = e.program_headers.iter().filter(|p| p.p_type == 1).map(|p| region(data,"PT_LOAD",p.p_offset,p.p_filesz,p.p_flags & 2 != 0,p.p_flags & 1 != 0)).collect();
-            let sections: Vec<_> = e.section_headers.iter().filter(|s| s.sh_type != 8).map(|s| region(data,e.shdr_strtab.get_at(s.sh_name).unwrap_or("<invalid>"),s.sh_offset,s.sh_size,s.sh_flags & 1 != 0,s.sh_flags & 4 != 0)).collect();
-            let stack = e.program_headers.iter().find(|p| p.p_type == 0x6474e551).map(|p| p.p_flags & 1 == 0);
-            let relro = e.program_headers.iter().any(|p| p.p_type == 0x6474e552);
-            let now = e.dynamic.as_ref().map(|d| d.dyns.iter().any(|v| v.d_tag == 24 || (v.d_tag == 30 && v.d_val & 8 != 0) || (v.d_tag == 0x6ffffffb && v.d_val & 1 != 0)));
-            let entry_mapped = e.program_headers.iter().any(|p| p.p_type == 1 && p.p_flags & 1 != 0 && e.entry.checked_sub(p.p_vaddr).is_some_and(|d| d < p.p_filesz && d < p.p_memsz));
-            json!({"entry_executable_file_backed":if e.entry == 0 {None} else {Some(entry_mapped)},"dependencies":e.libraries,"format":"ELF","architecture":e.header.e_machine,"entry":e.entry,"security":{"et_dyn":e.header.e_type == 3,"non_executable_stack":stack,"relro_segment":relro,"bind_now":now,"stack_chk_fail_symbol":e.dynsyms.iter().any(|s| e.dynstrtab.get_at(s.st_name)==Some("__stack_chk_fail"))},"sections":sections,"segments":segments})
-        },
-        Object::PE(p) => {
-            let flags = p.header.optional_header.as_ref().map(|h| h.windows_fields.dll_characteristics);
-            let sections: Vec<_> = p.sections.iter().map(|s| region(data,s.name().unwrap_or("<invalid>"),s.pointer_to_raw_data as u64,s.size_of_raw_data as u64,s.characteristics & 0x80000000 != 0,s.characteristics & 0x20000000 != 0)).collect();
-            let entry_mapped = p.sections.iter().any(|s| s.characteristics & 0x20000000 != 0 && (p.entry as u64).checked_sub(s.virtual_address as u64).is_some_and(|d| d < s.size_of_raw_data as u64 && d < s.virtual_size.max(s.size_of_raw_data) as u64));
-            json!({"entry_executable_file_backed":if p.entry == 0 {None} else {Some(entry_mapped)},"dependencies":p.libraries,"format":"PE","architecture":p.header.coff_header.machine,"entry_rva":p.entry,"security":{"dynamic_base_flag":flags.map(|f| f & 0x40 != 0),"nx_compat_flag":flags.map(|f| f & 0x100 != 0),"guard_cf_flag":flags.map(|f| f & 0x4000 != 0),"high_entropy_va_flag":flags.map(|f| f & 0x20 != 0)},"sections":sections})
-        },
-        Object::Mach(Mach::Binary(m)) => macho(data,&m),
+        Object::Elf(e) => formats::elf::inspect(data,e),
+        Object::PE(p) => formats::pe::inspect(data,p),
+        Object::Mach(Mach::Binary(m)) => formats::macho::macho(data,&m),
         Object::Mach(Mach::Fat(f)) => {
             if f.narches > 128 { return Err("Too many Mach-O architectures".into()); }
             let mut slices = Vec::new();
@@ -57,7 +39,7 @@ pub fn analyze(data: &[u8]) -> Result<Value,String> {
                 let end = start.checked_add(a.size as usize).ok_or("Slice overflow")?;
                 let bytes = data.get(start..end).ok_or("Slice outside file")?;
                 match f.get(i) {
-                    Ok(goblin::mach::SingleArch::MachO(m)) => slices.push(json!({"offset":start,"size":a.size,"analysis":macho(bytes,&m)})),
+                    Ok(goblin::mach::SingleArch::MachO(m)) => slices.push(json!({"offset":start,"size":a.size,"analysis":formats::macho::macho(bytes,&m)})),
                     Ok(_) => slices.push(json!({"offset":start,"size":a.size,"error":"Non-executable archive slice"})),
                     Err(e) => slices.push(json!({"offset":start,"size":a.size,"error":e.to_string()})),
                 }
@@ -102,6 +84,7 @@ fn annotate(report: &mut Value) {
 
 
 mod findings;
+mod formats;
 #[cfg(test)]
 mod tests {
     use super::*;
