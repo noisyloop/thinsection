@@ -38,12 +38,14 @@ pub fn analyze(data: &[u8]) -> Result<Value,String> {
             let stack = e.program_headers.iter().find(|p| p.p_type == 0x6474e551).map(|p| p.p_flags & 1 == 0);
             let relro = e.program_headers.iter().any(|p| p.p_type == 0x6474e552);
             let now = e.dynamic.as_ref().map(|d| d.dyns.iter().any(|v| v.d_tag == 24 || (v.d_tag == 30 && v.d_val & 8 != 0) || (v.d_tag == 0x6ffffffb && v.d_val & 1 != 0)));
-            json!({"format":"ELF","architecture":e.header.e_machine,"entry":e.entry,"security":{"et_dyn":e.header.e_type == 3,"non_executable_stack":stack,"relro_segment":relro,"bind_now":now,"stack_chk_fail_symbol":e.dynsyms.iter().any(|s| e.dynstrtab.get_at(s.st_name)==Some("__stack_chk_fail"))},"sections":sections,"segments":segments})
+            let entry_mapped = e.program_headers.iter().any(|p| p.p_type == 1 && p.p_flags & 1 != 0 && e.entry.checked_sub(p.p_vaddr).is_some_and(|d| d < p.p_filesz && d < p.p_memsz));
+            json!({"entry_executable_file_backed":if e.entry == 0 {None} else {Some(entry_mapped)},"dependencies":e.libraries,"format":"ELF","architecture":e.header.e_machine,"entry":e.entry,"security":{"et_dyn":e.header.e_type == 3,"non_executable_stack":stack,"relro_segment":relro,"bind_now":now,"stack_chk_fail_symbol":e.dynsyms.iter().any(|s| e.dynstrtab.get_at(s.st_name)==Some("__stack_chk_fail"))},"sections":sections,"segments":segments})
         },
         Object::PE(p) => {
             let flags = p.header.optional_header.as_ref().map(|h| h.windows_fields.dll_characteristics);
             let sections: Vec<_> = p.sections.iter().map(|s| region(data,s.name().unwrap_or("<invalid>"),s.pointer_to_raw_data as u64,s.size_of_raw_data as u64,s.characteristics & 0x80000000 != 0,s.characteristics & 0x20000000 != 0)).collect();
-            json!({"format":"PE","architecture":p.header.coff_header.machine,"entry_rva":p.entry,"security":{"dynamic_base_flag":flags.map(|f| f & 0x40 != 0),"nx_compat_flag":flags.map(|f| f & 0x100 != 0),"guard_cf_flag":flags.map(|f| f & 0x4000 != 0),"high_entropy_va_flag":flags.map(|f| f & 0x20 != 0)},"sections":sections})
+            let entry_mapped = p.sections.iter().any(|s| s.characteristics & 0x20000000 != 0 && (p.entry as u64).checked_sub(s.virtual_address as u64).is_some_and(|d| d < s.size_of_raw_data as u64 && d < s.virtual_size.max(s.size_of_raw_data) as u64));
+            json!({"entry_executable_file_backed":if p.entry == 0 {None} else {Some(entry_mapped)},"dependencies":p.libraries,"format":"PE","architecture":p.header.coff_header.machine,"entry_rva":p.entry,"security":{"dynamic_base_flag":flags.map(|f| f & 0x40 != 0),"nx_compat_flag":flags.map(|f| f & 0x100 != 0),"guard_cf_flag":flags.map(|f| f & 0x4000 != 0),"high_entropy_va_flag":flags.map(|f| f & 0x20 != 0)},"sections":sections})
         },
         Object::Mach(Mach::Binary(m)) => macho(data,&m),
         Object::Mach(Mach::Fat(f)) => {
