@@ -122,3 +122,14 @@ thinsection explain TS002
 ```
 
 Comparison emits JSON with before/after hashes, sizes, entropy, format, top-level mitigation and dependency metadata, and changes in finding counts by ID. It does not perform byte-level diffing or match individual finding locations; universal Mach-O slice-level mitigation changes are not compared. The explain command provides offline descriptions for TS001–TS010.
+
+## Embedded headers and report filtering
+
+The JSON `embedded` field lists up to 128 low-confidence header candidates starting within the first 64 MiB, excluding offset zero. Candidates are not recursively parsed or extracted; ordinary universal Mach-O slices and coincidental signatures may appear. The `truncated` flag indicates the search or candidate limit was reached.
+
+```sh
+thinsection scan ./binary --min-severity medium --format json
+thinsection scan ./samples --recursive --min-severity high
+```
+
+The filter applies to the standardized findings array, not raw structural evidence or embedded candidates. `--fail-on` evaluates the unfiltered findings independently.
