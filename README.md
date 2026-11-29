@@ -1,29 +1,96 @@
 # Thinsection
 
-Static executable security triage for ELF, PE and thin and universal Mach-O binaries. No target execution or network access by the scanner.
+**Static executable security triage. Evidence, not verdicts.**
 
-## Usage
+[![CI](https://github.com/noisyloop/thinsection/actions/workflows/ci.yml/badge.svg)](https://github.com/noisyloop/thinsection/actions/workflows/ci.yml)
+
+Thinsection is an offline Rust command-line utility and library for inspecting ELF, PE and Mach-O executables without running them. Designed for reverse engineering, security review and incident-response triage.
+
+## Features
+
+| Capability | ELF | PE | Mach-O |
+| --- | --- | --- | --- |
+| Architecture and entry metadata | Yes | Yes | Yes |
+| SHA-256 and entropy | Yes | Yes | Yes |
+| Security mitigation indicators | Yes | Yes | Yes |
+| File-backed region checks | Yes | Yes | Yes |
+| Dependency names | Yes | Yes | Yes |
+| Imported symbols | Yes | Yes | Planned |
+| Entry mapping heuristic | Yes | Yes | Yes |
+| Universal containers | N/A | N/A | Yes |
+
+## Installation
 
 Requires Rust 1.85 or newer.
 
 ```sh
+git clone https://github.com/noisyloop/thinsection.git
+cd thinsection
 cargo build --release
-cargo run --release -- /path/to/binary
-cargo test
+cargo install --path .
 ```
 
-JSON reports include SHA-256, entropy, architecture identifiers, format-specific mitigation indicators and file-backed region findings. High entropy (>=7.2 bits/byte for regions >=1024 bytes) is a heuristic, not a malware verdict. Mitigation flags and symbol presence do not prove runtime enforcement. A Mach-O signature command does not establish signature validity. ELF ET_DYN alone does not prove PIE. Universal Mach-O containers are analyzed per architecture (up to 128 slices); slice errors are reported separately when possible. Overlapping nonempty file ranges are flagged within each region class and require analyst interpretation. Region entropy is omitted above 16 MiB to limit repeated scanning. Input is limited to 256 MiB. Malformed files may fail parsing rather than produce partial reports. Parser resource exhaustion has not been audited; isolate hostile samples.
-
-## Report schema v2
-
-The top-level `findings` array provides stable IDs TS001–TS006, severity, confidence and evidence. Region offsets within universal binaries are slice-relative; `slice_offset` identifies the slice. ELF and PE reports include dependency names and an entry mapping heuristic (null for zero entry). Findings are not malware verdicts. The Rust library exposes `thinsection::analyze(&[u8])` for embedding. Schema v2 adds findings and is not guaranteed compatible with strict v1 consumers.
-
-## CLI
+## Usage
 
 ```sh
 thinsection scan ./binary
+thinsection scan ./binary --format json
 thinsection scan ./binary --format json --fail-on high
 thinsection --version
 ```
 
-The legacy `thinsection FILE` invocation still emits JSON. The `scan` command defaults to text. Exit status 0 indicates successful analysis, 1 indicates an error, and 2 indicates a finding at or above the requested severity threshold. Mitigation indicators are not included in this threshold unless represented as findings.
+The legacy invocation `thinsection FILE` emits JSON. The scan command defaults to text. Exit codes: 0 successful analysis; 1 error; 2 finding at or above the selected low, medium or high threshold.
+
+## Security posture
+
+- ELF: ET_DYN, GNU stack, RELRO, BIND_NOW and stack-check symbol indicators.
+- PE: dynamic base, NX compatibility, CFG and high entropy VA flags.
+- Mach-O: PIE, stack execution and code signature load-command indicators.
+
+Flags and symbol presence do not prove runtime enforcement. ET_DYN alone does not establish PIE. A signature command does not establish signature validity.
+
+## Finding catalog
+
+| ID | Severity | Description |
+| --- | --- | --- |
+| TS001 | High | File region out of bounds |
+| TS002 | Medium | Writable and executable region |
+| TS003 | Info | High entropy heuristic |
+| TS004 | Low | Overlapping file regions |
+| TS005 | Medium | Architecture slice analysis failure |
+| TS006 | Medium | Entry not mapped to executable file-backed region |
+| TS007 | Medium | ELF load file size exceeds memory size |
+| TS008 | Medium | PE raw section data starts at offset zero |
+
+JSON schema version 2 includes SHA-256, file size, entropy, format analysis and findings with IDs, severity, confidence and evidence. Universal binary region offsets are slice-relative; slice offsets identify their position in the container. Zero entry points are treated as unknown. Findings require analyst interpretation and are not malware verdicts.
+
+## Library
+
+```rust
+let bytes = std::fs::read("sample")?;
+let report = thinsection::analyze(&bytes)?;
+println!("{}", report);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Development
+
+```sh
+cargo test
+cargo build --release
+```
+
+CI builds and tests on Linux, Windows and macOS. Native executable integration tests inspect the compiled scanner itself.
+
+## Limits and safety
+
+The CLI limits input to 256 MiB. Universal Mach-O is limited to 128 slices. Region entropy is omitted above 16 MiB; high entropy is flagged at 7.2 bits/byte or higher for regions of at least 1024 bytes. ELF and PE import lists are capped at 10,000 entries. The library accepts caller-provided bytes and does not enforce the CLI file size limit. Malformed inputs may fail parsing rather than yield partial reports. Resource exhaustion has not been fully audited; use process isolation and resource limits for hostile samples. No target execution or scanner network access is intended.
+
+## Roadmap
+
+- Expanded structural checks and Mach-O import reporting
+- Malformed fixtures and fuzz testing
+- SARIF and batch scanning
+- Automated release artifacts
+
+The project is under active development; check CI before relying on a revision.
