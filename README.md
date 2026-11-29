@@ -1,6 +1,6 @@
 # Thinsection
 
-Static executable security triage for ELF, PE and thin Mach-O binaries. No target execution or network access by the scanner.
+Static executable security triage for ELF, PE and thin and universal Mach-O binaries. No target execution or network access by the scanner.
 
 ## Usage
 
@@ -12,4 +12,4 @@ cargo run --release -- /path/to/binary
 cargo test
 ```
 
-JSON reports include SHA-256, entropy, architecture identifiers, format-specific mitigation indicators and file-backed region findings. High entropy (>=7.2 bits/byte for regions >=1024 bytes) is a heuristic, not a malware verdict. Mitigation flags and symbol presence do not prove runtime enforcement. A Mach-O signature command does not establish signature validity. ELF ET_DYN alone does not prove PIE. Universal Mach-O is currently rejected. Input is limited to 256 MiB. Malformed files may fail parsing rather than produce partial reports. Parser resource exhaustion has not been audited; isolate hostile samples.
+JSON reports include SHA-256, entropy, architecture identifiers, format-specific mitigation indicators and file-backed region findings. High entropy (>=7.2 bits/byte for regions >=1024 bytes) is a heuristic, not a malware verdict. Mitigation flags and symbol presence do not prove runtime enforcement. A Mach-O signature command does not establish signature validity. ELF ET_DYN alone does not prove PIE. Universal Mach-O containers are analyzed per architecture (up to 128 slices); slice errors are reported separately when possible. Overlapping nonempty file ranges are flagged within each region class and require analyst interpretation. Region entropy is omitted above 16 MiB to limit repeated scanning. Input is limited to 256 MiB. Malformed files may fail parsing rather than produce partial reports. Parser resource exhaustion has not been audited; isolate hostile samples.
