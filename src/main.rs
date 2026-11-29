@@ -7,7 +7,7 @@ mod batch;
 mod compare;
 mod explain;
 
-const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE|DIR [--recursive] [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection compare OLD NEW\n       thinsection explain ID\n       thinsection --version";
+const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE|DIR [--recursive] [--min-severity info|low|medium|high] [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection compare OLD NEW\n       thinsection explain ID\n       thinsection --version";
 
 fn rank(s: &str) -> Option<u8> {
     match s { "info" => Some(0), "low" => Some(1), "medium" => Some(2), "high" => Some(3), _ => None }
@@ -37,9 +37,14 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
     let mut format = if scan {"text".to_owned()} else {"json".to_owned()};
     let mut threshold = None;
     let mut recursive = false;
+    let mut minimum = None;
     while let Some(arg) = args.next() {
         if !scan { return Err(HELP.into()); }
         match arg.to_str() {
+            Some("--min-severity") => {
+                let value = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
+                minimum = Some(rank(&value).ok_or("invalid severity")?);
+            }
             Some("--recursive") => recursive = true,
             Some("--format") => {
                 format = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
@@ -54,16 +59,17 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
     }
     let path = std::path::Path::new(&path);
     if scan && std::fs::symlink_metadata(path)?.is_dir() {
-        return batch::scan(path,recursive,&format,threshold,&mut std::io::stdout().lock());
+        return batch::scan(path,recursive,&format,threshold,minimum,&mut std::io::stdout().lock());
     }
     if recursive { return Err("--recursive requires a directory".into()); }
-    let report = read_report(path)?;
+    let mut report = read_report(path)?;
+    let exceeded = exceeds(&report,threshold);
+    filter_findings(&mut report,minimum);
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     if format == "json" { serde_json::to_writer_pretty(&mut out,&report)?; writeln!(out)?; }
     else if format == "sarif" { serde_json::to_writer_pretty(&mut out,&sarif::render(&report))?; writeln!(out)?; }
     else { terminal::render(&mut out,&report)?; }
-    let exceeded = exceeds(&report,threshold);
     Ok(if exceeded {2} else {0})
 }
 fn main() -> std::process::ExitCode {
@@ -85,4 +91,12 @@ fn read_report(path: &std::path::Path) -> Result<serde_json::Value,Box<dyn std::
 }
 fn exceeds(report: &serde_json::Value, threshold: Option<u8>) -> bool {
     threshold.is_some_and(|t| report["findings"].as_array().is_some_and(|a| a.iter().any(|f| f["severity"].as_str().and_then(rank).is_some_and(|v| v >= t))))
+}
+
+fn filter_findings(report: &mut serde_json::Value, minimum: Option<u8>) {
+    if let Some(level) = minimum {
+        if let Some(items) = report["findings"].as_array_mut() {
+            items.retain(|f| f["severity"].as_str().and_then(rank).is_some_and(|v| v >= level));
+        }
+    }
 }
