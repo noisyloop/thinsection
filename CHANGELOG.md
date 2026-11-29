@@ -1,0 +1,14 @@
+# Changelog
+
+## Unreleased (target v0.2.0)
+
+- Modular ELF, PE and Mach-O analysis library.
+- JSON schema v2 and stable findings TS001–TS010.
+- Imports, dependencies, entry mapping and PE trailing data.
+- Text, JSON and SARIF output; severity-based exit codes.
+- Native executable and malformed-input regression tests.
+- Scheduled fuzz harness and manually dispatched release build artifacts.
+
+## 0.1.0
+
+- Initial static executable triage implementation.
