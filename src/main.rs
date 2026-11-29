@@ -4,8 +4,10 @@ use thinsection::analyze;
 mod terminal;
 mod sarif;
 mod batch;
+mod compare;
+mod explain;
 
-const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE|DIR [--recursive] [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection --version";
+const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE|DIR [--recursive] [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection compare OLD NEW\n       thinsection explain ID\n       thinsection --version";
 
 fn rank(s: &str) -> Option<u8> {
     match s { "info" => Some(0), "low" => Some(1), "medium" => Some(2), "high" => Some(3), _ => None }
@@ -15,6 +17,21 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
     let first = args.next().ok_or(HELP)?;
     if first == "--help" || first == "-h" { println!("{HELP}"); return Ok(0); }
     if first == "--version" { println!("thinsection {}",env!("CARGO_PKG_VERSION")); return Ok(0); }
+    if first == "explain" {
+        let id = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
+        if args.next().is_some() { return Err(HELP.into()); }
+        println!("{}",explain::explain(&id.to_ascii_uppercase()).ok_or("unknown finding ID")?);
+        return Ok(0);
+    }
+    if first == "compare" {
+        let old = args.next().ok_or(HELP)?;
+        let new = args.next().ok_or(HELP)?;
+        if args.next().is_some() { return Err(HELP.into()); }
+        let a = read_report(std::path::Path::new(&old))?;
+        let b = read_report(std::path::Path::new(&new))?;
+        println!("{}",serde_json::to_string_pretty(&compare::compare(&a,&b))?);
+        return Ok(0);
+    }
     let scan = first == "scan";
     let path: OsString = if scan { args.next().ok_or(HELP)? } else { first };
     let mut format = if scan {"text".to_owned()} else {"json".to_owned()};
