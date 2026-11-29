@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Binary report comparison and offline finding explanations.
+
 - Bounded directory scanning with recursive traversal and streaming JSONL reports.
 
 ## 0.2.0-rc.1 (release candidate)
