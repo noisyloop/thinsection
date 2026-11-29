@@ -7,7 +7,7 @@ mod batch;
 mod compare;
 mod explain;
 
-const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE|DIR [--recursive] [--min-severity info|low|medium|high] [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection compare OLD NEW\n       thinsection explain ID\n       thinsection --version";
+const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE|DIR [--recursive] [--jobs 1-4] [--min-severity info|low|medium|high] [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection compare OLD NEW\n       thinsection explain ID\n       thinsection --version";
 
 fn rank(s: &str) -> Option<u8> {
     match s { "info" => Some(0), "low" => Some(1), "medium" => Some(2), "high" => Some(3), _ => None }
@@ -38,9 +38,14 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
     let mut threshold = None;
     let mut recursive = false;
     let mut minimum = None;
+    let mut jobs = None;
     while let Some(arg) = args.next() {
         if !scan { return Err(HELP.into()); }
         match arg.to_str() {
+            Some("--jobs") => {
+                let value = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
+                jobs = Some(value.parse::<usize>().ok().filter(|n| (1..=4).contains(n)).ok_or("--jobs must be 1-4")?);
+            }
             Some("--min-severity") => {
                 let value = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
                 minimum = Some(rank(&value).ok_or("invalid severity")?);
@@ -59,9 +64,9 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
     }
     let path = std::path::Path::new(&path);
     if scan && std::fs::symlink_metadata(path)?.is_dir() {
-        return batch::scan(path,recursive,&format,threshold,minimum,&mut std::io::stdout().lock());
+        return batch::scan(path,recursive,&format,threshold,minimum,jobs.unwrap_or(1),&mut std::io::stdout().lock());
     }
-    if recursive { return Err("--recursive requires a directory".into()); }
+    if recursive || jobs.is_some() { return Err("--recursive and --jobs require a directory".into()); }
     let mut report = read_report(path)?;
     let exceeded = exceeds(&report,threshold);
     filter_findings(&mut report,minimum);
