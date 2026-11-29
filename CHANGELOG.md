@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Bounded embedded executable header candidate detection.
+- Minimum severity filtering for single-file and batch reports.
+
 - Binary report comparison and offline finding explanations.
 
 - Bounded directory scanning with recursive traversal and streaming JSONL reports.
