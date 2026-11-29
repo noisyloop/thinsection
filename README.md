@@ -141,3 +141,7 @@ thinsection scan ./samples --recursive --jobs 4 --format sarif > results.sarif
 ```
 
 The default is one worker; `--jobs` accepts 1–4 for directory scans. Paths are collected and sorted before processing bounded groups of workers. Parallel workers can each read up to 256 MiB plus parser/report overhead. Batch SARIF streams runs with input paths in custom properties, not standard artifact locations. Consumer compatibility remains unverified.
+
+## Contextual security indicators
+
+Analysis reports include categorized imports, debug region names and possible packer region names. These are limited exact-name heuristics, not behavior analysis or malware classifications. PE certificate directory and Mach-O signature command metadata include declared offsets, sizes and file-bound checks. `verified: false` means cryptographic verification was not performed, not that a signature failed verification. ELF signature verification is not provided.
