@@ -2,8 +2,9 @@
 use std::{io::{Read, Write}, ffi::OsString};
 use thinsection::analyze;
 mod terminal;
+mod sarif;
 
-const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE [--format text|json] [--fail-on low|medium|high]\n       thinsection --version";
+const HELP: &str = "Usage: thinsection FILE\n       thinsection scan FILE [--format text|json|sarif] [--fail-on low|medium|high]\n       thinsection --version";
 
 fn rank(s: &str) -> Option<u8> {
     match s { "info" => Some(0), "low" => Some(1), "medium" => Some(2), "high" => Some(3), _ => None }
@@ -22,7 +23,7 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
         match arg.to_str() {
             Some("--format") => {
                 format = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
-                if format != "text" && format != "json" { return Err("invalid output format".into()); }
+                if format != "text" && format != "json" && format != "sarif" { return Err("invalid output format".into()); }
             }
             Some("--fail-on") => {
                 let value = args.next().and_then(|v| v.into_string().ok()).ok_or(HELP)?;
@@ -42,6 +43,7 @@ fn run() -> Result<u8,Box<dyn std::error::Error>> {
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     if format == "json" { serde_json::to_writer_pretty(&mut out,&report)?; writeln!(out)?; }
+    else if format == "sarif" { serde_json::to_writer_pretty(&mut out,&sarif::render(&report))?; writeln!(out)?; }
     else { terminal::render(&mut out,&report)?; }
     let exceeded = threshold.is_some_and(|t| report["findings"].as_array().is_some_and(|a| a.iter().any(|f| f["severity"].as_str().and_then(rank).is_some_and(|v| v >= t))));
     Ok(if exceeded {2} else {0})
