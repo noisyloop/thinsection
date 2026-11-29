@@ -1,7 +1,7 @@
 use std::{io::Write, path::Path, fs};
 use serde_json::json;
 
-pub fn scan(root: &Path, recursive: bool, format: &str, threshold: Option<u8>, out: &mut impl Write) -> Result<u8, Box<dyn std::error::Error>> {
+pub fn scan(root: &Path, recursive: bool, format: &str, threshold: Option<u8>, minimum: Option<u8>, out: &mut impl Write) -> Result<u8, Box<dyn std::error::Error>> {
     if format == "sarif" { return Err("batch SARIF is not supported; use json or text".into()); }
     let mut stack = vec![(root.to_path_buf(),0usize)];
     let (mut visited,mut success,mut errors,mut exceeded) = (0usize,0usize,0usize,false);
@@ -17,9 +17,10 @@ pub fn scan(root: &Path, recursive: bool, format: &str, threshold: Option<u8>, o
                 stack.push((path,depth+1));
             } else if kind.is_file() {
                 match super::read_report(&path) {
-                    Ok(report) => {
+                    Ok(mut report) => {
                         success += 1;
                         exceeded |= super::exceeds(&report,threshold);
+                        super::filter_findings(&mut report,minimum);
                         if format == "json" { writeln!(out,"{}",json!({"path":path.to_string_lossy(),"report":report}))?; }
                         else { writeln!(out,"\nFILE: {:?}",path)?; super::terminal::render(out,&report)?; }
                     }
