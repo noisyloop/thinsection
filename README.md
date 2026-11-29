@@ -15,7 +15,7 @@ Thinsection is an offline Rust command-line utility and library for inspecting E
 | Security mitigation indicators | Yes | Yes | Yes |
 | File-backed region checks | Yes | Yes | Yes |
 | Dependency names | Yes | Yes | Yes |
-| Imported symbols | Yes | Yes | Planned |
+| Imported symbols | Yes | Yes | Yes |
 | Entry mapping heuristic | Yes | Yes | Yes |
 | Universal containers | N/A | N/A | Yes |
 
@@ -36,6 +36,7 @@ cargo install --path .
 thinsection scan ./binary
 thinsection scan ./binary --format json
 thinsection scan ./binary --format json --fail-on high
+thinsection scan ./binary --format sarif > results.sarif
 thinsection --version
 ```
 
@@ -61,6 +62,7 @@ Flags and symbol presence do not prove runtime enforcement. ET_DYN alone does no
 | TS006 | Medium | Entry not mapped to executable file-backed region |
 | TS007 | Medium | ELF load file size exceeds memory size |
 | TS008 | Medium | PE raw section data starts at offset zero |
+| TS009 | Medium | ELF load segment alignment is inconsistent |
 
 JSON schema version 2 includes SHA-256, file size, entropy, format analysis and findings with IDs, severity, confidence and evidence. Universal binary region offsets are slice-relative; slice offsets identify their position in the container. Zero entry points are treated as unknown. Findings require analyst interpretation and are not malware verdicts.
 
@@ -84,13 +86,15 @@ CI builds and tests on Linux, Windows and macOS. Native executable integration t
 
 ## Limits and safety
 
-The CLI limits input to 256 MiB. Universal Mach-O is limited to 128 slices. Region entropy is omitted above 16 MiB; high entropy is flagged at 7.2 bits/byte or higher for regions of at least 1024 bytes. ELF and PE import lists are capped at 10,000 entries. The library accepts caller-provided bytes and does not enforce the CLI file size limit. Malformed inputs may fail parsing rather than yield partial reports. Resource exhaustion has not been fully audited; use process isolation and resource limits for hostile samples. No target execution or scanner network access is intended.
+The CLI limits input to 256 MiB. Universal Mach-O is limited to 128 slices. Region entropy is omitted above 16 MiB; high entropy is flagged at 7.2 bits/byte or higher for regions of at least 1024 bytes. Import lists are capped at 10,000 entries. The library accepts caller-provided bytes and does not enforce the CLI file size limit. Malformed inputs may fail parsing rather than yield partial reports. Resource exhaustion has not been fully audited; use process isolation and resource limits for hostile samples. No target execution or scanner network access is intended.
 
 ## Roadmap
 
-- Expanded structural checks and Mach-O import reporting
+- Expanded structural checks and overlay detection
 - Malformed fixtures and fuzz testing
-- SARIF and batch scanning
+- SARIF consumer compatibility testing and batch scanning
 - Automated release artifacts
 
 The project is under active development; check CI before relying on a revision.
+
+SARIF 2.1.0 output includes rule IDs, severity mapping and evidence properties. Binary findings currently have no source locations; compatibility with specific SARIF consumers has not been verified. Deterministic malformed-input regression tests complement native executable tests but do not replace fuzzing.
