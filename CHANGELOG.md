@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bounded parallel directory scanning and streaming multi-run SARIF output.
+
 - Bounded embedded executable header candidate detection.
 - Minimum severity filtering for single-file and batch reports.
 
