@@ -1,6 +1,11 @@
 name: Release builds
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+      - .github/workflows/release.yml
 permissions:
   contents: read
 jobs:
