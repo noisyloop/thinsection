@@ -63,6 +63,7 @@ Flags and symbol presence do not prove runtime enforcement. ET_DYN alone does no
 | TS007 | Medium | ELF load file size exceeds memory size |
 | TS008 | Medium | PE raw section data starts at offset zero |
 | TS009 | Medium | ELF load segment alignment is inconsistent |
+| TS010 | Info | Trailing PE data beyond headers and raw sections |
 
 JSON schema version 2 includes SHA-256, file size, entropy, format analysis and findings with IDs, severity, confidence and evidence. Universal binary region offsets are slice-relative; slice offsets identify their position in the container. Zero entry points are treated as unknown. Findings require analyst interpretation and are not malware verdicts.
 
@@ -91,10 +92,16 @@ The CLI limits input to 256 MiB. Universal Mach-O is limited to 128 slices. Regi
 ## Roadmap
 
 - Expanded structural checks and overlay detection
-- Malformed fixtures and fuzz testing
+- Expanded malformed fixtures and fuzz coverage
 - SARIF consumer compatibility testing and batch scanning
-- Automated release artifacts
+- Tagged release publication
 
 The project is under active development; check CI before relying on a revision.
 
 SARIF 2.1.0 output includes rule IDs, severity mapping and evidence properties. Binary findings currently have no source locations; compatibility with specific SARIF consumers has not been verified. Deterministic malformed-input regression tests complement native executable tests but do not replace fuzzing.
+
+## Fuzzing and build artifacts
+
+Run `cargo +nightly fuzz run analyze` after installing cargo-fuzz. The Fuzz workflow runs weekly and on demand with a bounded runtime and input size. The Release builds workflow can be dispatched manually to build and test native Linux, Windows and macOS binaries and upload workflow artifacts. It does not publish GitHub releases.
+
+PE trailing data can include Authenticode certificates and other legitimate content. TS010 is informational, not a packing or malware verdict.
